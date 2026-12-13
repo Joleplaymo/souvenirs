@@ -51,10 +51,20 @@ def loop(light: bool):
 
 
 def purge():
-    """Supprime les fichiers bruts des événements publiés depuis plus de RAW_RETENTION_DAYS jours."""
+    """Efface les souvenirs restés TRASH_DAYS jours à la corbeille, puis supprime les fichiers bruts des
+    événements publiés depuis plus de RAW_RETENTION_DAYS jours."""
+    from . import trash
+
+    old_trash = (datetime.now(timezone.utc) - timedelta(days=config.TRASH_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for ev in db.q("SELECT id, name FROM events WHERE deleted_at IS NOT NULL AND deleted_at < ?", old_trash):
+        try:  # restauré entre-temps ou tâche en cours : rien n'est effacé, repris à la purge suivante
+            if trash.hard_delete(ev["id"], older_than=old_trash):
+                print(f"[purge] « {ev['name']} » effacé définitivement (corbeille)", flush=True)
+        except OSError as e:
+            print(f"[purge] « {ev['name']} » : dossier non effaçable ({e}), nouvel essai plus tard", flush=True)
     limit = (datetime.now(timezone.utc) - timedelta(days=config.RAW_RETENTION_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     for ev in db.q("SELECT id, name FROM events WHERE published_at IS NOT NULL AND published_at < ? "
-                   "AND raw_purged_at IS NULL AND is_demo=0", limit):
+                   "AND raw_purged_at IS NULL AND is_demo=0 AND deleted_at IS NULL", limit):
         shutil.rmtree(config.event_dir(ev["id"]) / "raw", ignore_errors=True)
         shutil.rmtree(config.event_dir(ev["id"]) / "uploads", ignore_errors=True)
         db.update("events", "id", ev["id"], raw_purged_at=db.now())
