@@ -16,7 +16,7 @@ from fastapi import Body, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from starlette.requests import ClientDisconnect
 
-from . import config, db
+from . import config, db, trash
 from .pipeline import album as album_mod
 from .pipeline import generate, media, settings
 from .pipeline import music as music_mod
@@ -62,6 +62,8 @@ def get_event(slug: str):
     if ev is None:
         time.sleep(0.3)
         err(404, "Événement introuvable. Vérifie le lien reçu.")
+    if ev["deleted_at"]:  # à la corbeille : le lien est coupé pour tout le monde, organisateur compris
+        err(404, "Ce souvenir n'existe plus.")
     return ev
 
 
@@ -188,8 +190,46 @@ def update_settings(slug: str, body: dict = Body(...), x_admin_token: str = Head
 def list_events(x_admin_code: str = Header(None)):
     require_code(x_admin_code)
     return [{"slug": e["slug"], "admin_token": e["admin_token"], "name": e["name"], "start_date": e["start_date"],
-             "end_date": e["end_date"], "published": bool(e["published_at"]), "is_demo": bool(e["is_demo"])}
+             "end_date": e["end_date"], "published": bool(e["published_at"]), "is_demo": bool(e["is_demo"]),
+             "deleted_at": e["deleted_at"], "purge_on": trash.purge_on(e["deleted_at"])}
             for e in db.q("SELECT * FROM events ORDER BY start_date DESC, id DESC")]
+
+
+@app.delete("/api/events/{slug}")
+def trash_event(slug: str, x_admin_token: str = Header(None)):
+    ev = get_event(slug)
+    require_admin(ev, x_admin_token)
+    if _active_job(ev["id"]):
+        err(409, "Une génération est en cours : attends qu'elle soit finie.")
+    db.update("events", "id", ev["id"], deleted_at=db.now())
+    return {"ok": True}
+
+
+def _trashed_or_live(slug: str, code: str):
+    """Pour l'accueil organisateur : trouve aussi un souvenir à la corbeille (get_event le cache)."""
+    require_code(code)
+    ev = db.one("SELECT * FROM events WHERE slug=?", slug)
+    if ev is None:
+        err(404, "Événement introuvable.")
+    return ev
+
+
+@app.post("/api/admin/events/{slug}/restore")
+def restore_event(slug: str, x_admin_code: str = Header(None)):
+    ev = _trashed_or_live(slug, x_admin_code)
+    db.update("events", "id", ev["id"], deleted_at=None)
+    return {"ok": True}
+
+
+@app.delete("/api/admin/events/{slug}")
+def hard_delete_event(slug: str, x_admin_code: str = Header(None)):
+    ev = _trashed_or_live(slug, x_admin_code)
+    if not ev["deleted_at"]:
+        err(409, "Mets d'abord ce souvenir à la corbeille.")
+    if trash.busy(ev["id"]):
+        err(409, "Une tâche est encore en cours sur ce souvenir : réessaie dans un instant.")
+    trash.hard_delete(ev["id"])
+    return {"ok": True}
 
 
 @app.get("/api/events/{slug}")
@@ -282,9 +322,12 @@ def start_upload(slug: str, body: dict = Body(...), x_participant_token: str = H
 
 
 def _upload(uid, token):
-    up = db.one("SELECT u.*, p.token FROM uploads u JOIN participants p ON p.id=u.participant_id WHERE u.id=?", uid)
+    up = db.one("SELECT u.*, p.token, e.deleted_at FROM uploads u JOIN participants p ON p.id=u.participant_id "
+                "JOIN events e ON e.id=u.event_id WHERE u.id=?", uid)
     if up is None or not eq(token or "", up["token"]):
         err(404, "Envoi introuvable.")
+    if up["deleted_at"]:  # souvenir mis à la corbeille pendant l'envoi
+        err(404, "Ce souvenir n'existe plus.")
     return up
 
 

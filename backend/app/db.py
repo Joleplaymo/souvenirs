@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, admin_token TEXT NOT NULL,
   name TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL,
   type TEXT NOT NULL, tone TEXT NOT NULL, tz TEXT NOT NULL,
-  created_at TEXT NOT NULL, published_at TEXT, raw_purged_at TEXT, is_demo INTEGER DEFAULT 0
+  created_at TEXT NOT NULL, published_at TEXT, raw_purged_at TEXT, is_demo INTEGER DEFAULT 0, deleted_at TEXT
 );
 CREATE TABLE IF NOT EXISTS participants (
   id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL, name TEXT NOT NULL,
@@ -95,6 +95,7 @@ MIGRATIONS = [
     ("reports", "music", "TEXT"),
     ("versions", "video_settings", "TEXT"),
     ("versions", "music", "TEXT"),
+    ("events", "deleted_at", "TEXT"),
 ]
 
 
