@@ -69,6 +69,15 @@ de type.
   [--dest DOSSIER]`. Le crédit est ajouté automatiquement en fin de film.
 - **Tes propres MP3** : écran « Musiques » (30 Mo maximum par fichier, licence à renseigner).
 
+## Corbeille
+
+- **Mettre à la corbeille** : en bas de la carte « Réglages du souvenir » (organisateur). Le lien
+  ne marche plus pour personne. Refusé pendant une génération.
+- **Corbeille** : à l'accueil, avec le code organisateur, sous la liste des souvenirs : « Restaurer »
+  (même lien, même contenu) ou « Supprimer définitivement » (dossier et données effacés).
+- **Effacement automatique** : la purge quotidienne du worker efface les souvenirs restés
+  `TRASH_DAYS` jours à la corbeille (30 par défaut). Préréglages et musiques ne sont jamais touchés.
+
 ## Tests
 
 Les tests du backend tournent dans Docker (Git Bash sous Windows ; sous Linux ou macOS, remplacer

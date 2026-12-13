@@ -266,3 +266,4 @@ details summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
 .track { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .track-head { display: flex; flex-direction: column; margin-bottom: 4px; }
 .track audio { width: 100%; margin-top: 8px; }
+.trash-list li { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); }

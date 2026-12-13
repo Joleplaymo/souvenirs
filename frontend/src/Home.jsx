@@ -43,6 +43,18 @@ export default function Home() {
   const setType = ([t]) => setForm((f) => ({ ...f, type: t, ...(toneTouched ? {} : { tone: typeTones(cfg, t) }) }));
   const setTone = (v) => { setToneTouched(true); setForm((f) => ({ ...f, tone: v })); };
   const link = (slug) => `${location.origin}/e/${slug}`;
+  const live = (events || []).filter((e) => !e.deleted_at);
+  const trashed = (events || []).filter((e) => e.deleted_at);
+  const [trashError, setTrashError] = useState("");
+  const trashAct = async (e, method, path, question) => {
+    if (question && !confirm(question)) return;
+    setTrashError("");
+    try {
+      await api(`/admin/events/${e.slug}${path}`, { method, headers: { "X-Admin-Code": code } });
+      await load();
+    } catch (err) { setTrashError(err.message); }
+  };
+  const longDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 
   return (
     <main className="page narrow">
@@ -100,7 +112,7 @@ export default function Home() {
         <section className="card">
           <h2>Mes événements</h2>
           <ul className="event-list">
-            {events.map((e) => (
+            {live.map((e) => (
               <li key={e.slug}>
                 <a href={`/e/${e.slug}/admin/${e.admin_token}`}>
                   <strong>{e.name}</strong>
@@ -109,6 +121,27 @@ export default function Home() {
               </li>
             ))}
           </ul>
+          {trashed.length > 0 && (
+            <>
+              <h3>Corbeille</h3>
+              <ul className="event-list trash-list">
+                {trashed.map((e) => (
+                  <li key={e.slug}>
+                    <div>
+                      <strong>{e.name}</strong>
+                      <span className="muted small"> · effacé définitivement le {longDate(e.purge_on)}</span>
+                    </div>
+                    <div className="row">
+                      <button className="btn" onClick={() => trashAct(e, "POST", "/restore")}>Restaurer</button>
+                      <button className="link danger" onClick={() => trashAct(e, "DELETE", "",
+                        `Supprimer définitivement « ${e.name} » ?\nTout sera effacé : souvenirs, film, album, versions. C'est irréversible.`)}>Supprimer définitivement</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {trashError && <p className="error">{trashError}</p>}
+            </>
+          )}
           <button className="link" onClick={() => { tokens.setCode(null); setEvents(null); setCode(""); }}>Se déconnecter de cet appareil</button>
         </section>
       )}

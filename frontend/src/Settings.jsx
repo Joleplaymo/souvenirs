@@ -44,6 +44,15 @@ export default function Settings({ slug, ev, disabled, onSaved, onToast, story =
     setBusy(false);
   };
 
+  const toTrash = async () => {
+    if (!confirm(`Mettre « ${ev.name} » à la corbeille ? Le lien ne marchera plus pour personne.\nTu pourras le restaurer pendant 30 jours depuis l'accueil.`)) return;
+    setError("");
+    try {
+      await api(`/events/${slug}`, { slug, method: "DELETE" });
+      location.href = "/";
+    } catch (err) { setError(err.message); }
+  };
+
   return (
     <section className="card">
       <div className="card-head">
@@ -58,6 +67,12 @@ export default function Settings({ slug, ev, disabled, onSaved, onToast, story =
           {story && <><dt>Ton</dt><dd>{ev.tone_label}</dd></>}
           <dt>Fuseau</dt><dd>{ev.tz}</dd>
         </dl>
+      )}
+      {!open && (
+        <>
+          <button className="link danger" onClick={toTrash} disabled={disabled}>Mettre à la corbeille</button>
+          {error && <p className="error">{error}</p>}
+        </>
       )}
       {open && cfg && (
         <form onSubmit={save}>
