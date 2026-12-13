@@ -173,7 +173,8 @@ def create_event(body: dict = Body(...), x_admin_code: str = Header(None)):
     require_code(x_admin_code)
     vals = _settings(body)
     slug, admin = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
-    db.insert("events", slug=slug, admin_token=admin, created_at=db.now(), **vals)
+    eid = db.insert("events", slug=slug, admin_token=admin, created_at=db.now(), **vals)
+    trash.set_aside(config.event_dir(eid))  # reste d'un souvenir effacé qui avait le même numéro
     return {"slug": slug, "admin_token": admin}
 
 
@@ -226,9 +227,12 @@ def hard_delete_event(slug: str, x_admin_code: str = Header(None)):
     ev = _trashed_or_live(slug, x_admin_code)
     if not ev["deleted_at"]:
         err(409, "Mets d'abord ce souvenir à la corbeille.")
-    if trash.busy(ev["id"]):
+    try:
+        done = trash.hard_delete(ev["id"])
+    except OSError:
+        err(500, "Le dossier de ce souvenir n'a pas pu être effacé : rien n'a été supprimé, réessaie plus tard.")
+    if not done:
         err(409, "Une tâche est encore en cours sur ce souvenir : réessaie dans un instant.")
-    trash.hard_delete(ev["id"])
     return {"ok": True}
 
 

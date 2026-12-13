@@ -146,6 +146,48 @@ def test_chunk_upload_after_trash_404():
     assert "Ce souvenir n'existe plus." in r.text
 
 
+def test_hard_delete_aborts_if_restored_meanwhile():
+    """La purge a lu sa liste, puis l'organisateur restaure avant l'effacement : rien ne doit disparaître."""
+    from app import trash
+
+    _, _, eid = _event("Restauré à temps")
+    db.update("events", "id", eid, deleted_at=_ago(31))
+    db.update("events", "id", eid, deleted_at=None)  # restauration entre la lecture et l'effacement
+    assert trash.hard_delete(eid, older_than=_ago(30)) is False
+    assert db.one("SELECT id FROM events WHERE id=?", eid)
+
+
+def test_hard_delete_keeps_rows_if_folder_cannot_move(monkeypatch):
+    import os
+
+    from app import trash
+
+    slug, h, eid = _event("Dossier bloqué")
+    (config.event_dir(eid) / "raw").mkdir(parents=True, exist_ok=True)
+    client.delete(f"/api/events/{slug}", headers=h)
+
+    def boom(*a, **k):
+        raise OSError("fichier ouvert")
+
+    monkeypatch.setattr(os, "replace", boom)
+    try:
+        trash.hard_delete(eid)
+    except OSError:
+        pass
+    assert db.one("SELECT id FROM events WHERE id=?", eid)
+
+
+def test_new_event_never_inherits_old_folder():
+    slug, h, eid = _event("Dernier créé")
+    client.delete(f"/api/events/{slug}", headers=h)
+    assert client.delete(f"/api/admin/events/{slug}", headers=ADMIN).status_code == 200
+    stale = config.event_dir(eid) / "out" / "draft"  # recréé par une requête encore en vol
+    stale.mkdir(parents=True, exist_ok=True)
+    (stale / "video.mp4").write_bytes(b"ancien film")
+    _, _, new_id = _event("Nouveau")
+    assert not (config.event_dir(new_id) / "out" / "draft" / "video.mp4").exists()
+
+
 def test_purge_erases_old_trash():
     from app import worker
 

@@ -57,10 +57,11 @@ def purge():
 
     old_trash = (datetime.now(timezone.utc) - timedelta(days=config.TRASH_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     for ev in db.q("SELECT id, name FROM events WHERE deleted_at IS NOT NULL AND deleted_at < ?", old_trash):
-        if trash.busy(ev["id"]):  # repris à la purge suivante
-            continue
-        trash.hard_delete(ev["id"])
-        print(f"[purge] « {ev['name']} » effacé définitivement (corbeille)", flush=True)
+        try:  # restauré entre-temps ou tâche en cours : rien n'est effacé, repris à la purge suivante
+            if trash.hard_delete(ev["id"], older_than=old_trash):
+                print(f"[purge] « {ev['name']} » effacé définitivement (corbeille)", flush=True)
+        except OSError as e:
+            print(f"[purge] « {ev['name']} » : dossier non effaçable ({e}), nouvel essai plus tard", flush=True)
     limit = (datetime.now(timezone.utc) - timedelta(days=config.RAW_RETENTION_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     for ev in db.q("SELECT id, name FROM events WHERE published_at IS NOT NULL AND published_at < ? "
                    "AND raw_purged_at IS NULL AND is_demo=0 AND deleted_at IS NULL", limit):
